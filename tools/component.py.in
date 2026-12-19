@@ -1,0 +1,47 @@
+"""Order Sheet for Langflow. Generated from order_sheet.py and tools/component.py.in."""
+import asyncio
+from lfx.custom.custom_component.component import Component
+from lfx.io import BoolInput, DropdownInput, MultilineInput, Output, SecretStrInput, StrInput
+from lfx.schema.message import Message
+
+# ENGINE_IMPORTS
+
+
+class APIYIOrderSheet(Component):
+    display_name = "APIYI Order Sheet"
+    description = "Order text to checked CSV or JSON. Offline by default. Separate orders with a line of ---"
+    icon = "TableProperties"
+    name = "APIYIOrderSheet"
+    inputs = [
+        MultilineInput(name="order_text", display_name="Orders · 订单原文", required=True,
+                       trace_as_input=False, trace_as_metadata=False, track_in_telemetry=False,
+                       info="Use --- on a line by itself between orders. Send only permitted, anonymised text."),
+        StrInput(name="sheet_fields", display_name="Fields · 列名", value="品名|数量|预算|交期",
+                 info="1 to 10 names, separated by |. Offline mode recognises field labels."),
+        DropdownInput(name="sheet_format", display_name="Format · 导出", options=["CSV", "JSON"], value="CSV"),
+        BoolInput(name="send_online", display_name="Online · 允许发送并可能计费", value=False,
+                  info="Off uses local labels only. On sends orders and field names once per run to api.apiyi.com."),
+        SecretStrInput(name="apiyi_secret", display_name="APIYI Key · 仅在线时需要", required=False,
+                       info="Use a secret variable. Do not paste credentials in order text or exported flows."),
+        DropdownInput(name="chat_model", display_name="Model ID", value="gpt-5.4-mini",
+                      options=["gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.2", "gpt-5.1"],
+                      info="Choose one per run. Verify availability and price in your APIYI account."),
+    ]
+    outputs = [Output(display_name="Checked sheet · 核对表", name="sheet", method="build_sheet")]
+
+# ENGINE_CLASS
+
+    async def build_sheet(self) -> Message:
+        if self.sheet_format not in ("CSV", "JSON"):
+            raise ValueError("Choose CSV or JSON.")
+        key = (self.apiyi_secret or "") if self.send_online else ""
+        if hasattr(key, "get_secret_value"):
+            key = key.get_secret_value()
+        sheet = await asyncio.to_thread(
+            self.OrderSheet.run, self.order_text, self.sheet_fields,
+            live=self.send_online, token=key, model=self.chat_model,
+        )
+        pending = sum(bool(r["review"] or r["missing"]) for r in sheet["rows"])
+        count = len(sheet["rows"])
+        self.status = f"{sheet['mode']} · {count} {'row' if count == 1 else 'rows'} · {pending} to check"
+        return Message(text=self.OrderSheet.render(sheet, self.sheet_format))

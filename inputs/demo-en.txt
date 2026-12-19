@@ -1,0 +1,5 @@
+Product: Notebook; Qty: 24; Budget: USD 48; Due: 28 Dec
+---
+Product: Bookmark; Qty: 100; Due: 30 Dec
+---
+Product: Pen case; Qty: 30; Budget: USD 60; Due: TBD

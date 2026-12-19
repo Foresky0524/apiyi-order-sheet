@@ -1,0 +1,2 @@
+# Only for LFX execution and the integration tests. The CLI uses Python's standard library.
+lfx==1.14.1
